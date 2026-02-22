@@ -35,12 +35,13 @@ ORDERED_OBJS += \
 "./SysSoure/BATAlgorithm.obj" \
 "./SysSoure/BAT_LTC6802.obj" \
 "./SysSoure/DSP28x_Project.obj" \
+"./SysSoure/NVRAM.obj" \
 "./SysSoure/ProtectRelay.obj" \
 "./SysSoure/main.obj" \
 $(GEN_CMDS__FLAG) \
 -l"C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-c2000_22.6.1.LTS/lib/rts2800_fpu32.lib" \
--l"D:/44 HDFC10kWLFP_PackBMSR0/00 C2806X/cmd/F28069.cmd" \
--l"D:/44 HDFC10kWLFP_PackBMSR0/00 C2806X/cmd/F2806x_Headers_nonBIOS.cmd" \
+-l"D:/46 HDFC10kWLFP_PackBMSR0/00 C2806X/cmd/F28069.cmd" \
+-l"D:/46 HDFC10kWLFP_PackBMSR0/00 C2806X/cmd/F2806x_Headers_nonBIOS.cmd" \
 -llibc.a \
 
 -include ../makefile.init
@@ -166,15 +167,15 @@ all: $(OBJS) $(GEN_CMDS)
 F28069PackBMS.out: $(OBJS) $(GEN_CMDS)
 	@echo 'Building target: "$@"'
 	@echo 'Invoking: C2000 Linker'
-	"C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-c2000_22.6.1.LTS/bin/cl2000" -v28 -ml -mt --cla_support=cla0 --float_support=fpu32 --tmu_support=tmu0 --vcu_support=vcu0 -Ooff --opt_for_speed=2 --fp_mode=strict --fp_reassoc=on --advice:performance=all -g --diag_warning=225 --diag_wrap=off --display_error_number --abi=coffabi -z -m"F28069PackBMS.map" --heap_size=0 --stack_size=0x0050 --warn_sections -i"C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-c2000_22.6.1.LTS/lib" -i"C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-c2000_22.6.1.LTS/include" -i"C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-c2000_22.6.1.LTS/CMD" -i"D:/44 HDFC10kWLFP_PackBMSR0/00 C2806X/cmd" --reread_libs --diag_wrap=off --display_error_number --xml_link_info="F28069PackBMS_linkInfo.xml" -o "F28069PackBMS.out" $(ORDERED_OBJS)
+	"C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-c2000_22.6.1.LTS/bin/cl2000" -v28 -ml -mt --cla_support=cla0 --float_support=fpu32 --tmu_support=tmu0 --vcu_support=vcu0 -Ooff --opt_for_speed=2 --fp_mode=strict --fp_reassoc=on --advice:performance=all -g --diag_warning=225 --diag_wrap=off --display_error_number --abi=coffabi -z -m"F28069PackBMS.map" --heap_size=0 --stack_size=0x0050 --warn_sections -i"C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-c2000_22.6.1.LTS/lib" -i"C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-c2000_22.6.1.LTS/include" -i"C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-c2000_22.6.1.LTS/CMD" -i"D:/46 HDFC10kWLFP_PackBMSR0/00 C2806X/cmd" --reread_libs --diag_wrap=off --display_error_number --xml_link_info="F28069PackBMS_linkInfo.xml" -o "F28069PackBMS.out" $(ORDERED_OBJS)
 	@echo 'Finished building target: "$@"'
 	@echo ' '
 
 # Other Targets
 clean:
 	-$(RM) $(EXE_OUTPUTS__QUOTED)
-	-$(RM) "C2806XSrc\F2806x_Adc.obj" "C2806XSrc\F2806x_CSMPasswords.obj" "C2806XSrc\F2806x_CodeStartBranch.obj" "C2806XSrc\F2806x_CpuTimers.obj" "C2806XSrc\F2806x_DBGIER.obj" "C2806XSrc\F2806x_DefaultIsr.obj" "C2806XSrc\F2806x_Dma.obj" "C2806XSrc\F2806x_ECan.obj" "C2806XSrc\F2806x_EPwm.obj" "C2806XSrc\F2806x_EQep.obj" "C2806XSrc\F2806x_GlobalVariableDefs.obj" "C2806XSrc\F2806x_Gpio.obj" "C2806XSrc\F2806x_I2C.obj" "C2806XSrc\F2806x_Mcbsp.obj" "C2806XSrc\F2806x_MemCopy.obj" "C2806XSrc\F2806x_OscComp.obj" "C2806XSrc\F2806x_PieCtrl.obj" "C2806XSrc\F2806x_PieVect.obj" "C2806XSrc\F2806x_Sci.obj" "C2806XSrc\F2806x_Spi.obj" "C2806XSrc\F2806x_SysCtrl.obj" "C2806XSrc\F2806x_usDelay.obj" "SysSoure\BATAlgorithm.obj" "SysSoure\BAT_LTC6802.obj" "SysSoure\DSP28x_Project.obj" "SysSoure\ProtectRelay.obj" "SysSoure\main.obj" 
-	-$(RM) "C2806XSrc\F2806x_Adc.d" "C2806XSrc\F2806x_CpuTimers.d" "C2806XSrc\F2806x_DefaultIsr.d" "C2806XSrc\F2806x_Dma.d" "C2806XSrc\F2806x_ECan.d" "C2806XSrc\F2806x_EPwm.d" "C2806XSrc\F2806x_EQep.d" "C2806XSrc\F2806x_GlobalVariableDefs.d" "C2806XSrc\F2806x_Gpio.d" "C2806XSrc\F2806x_I2C.d" "C2806XSrc\F2806x_Mcbsp.d" "C2806XSrc\F2806x_MemCopy.d" "C2806XSrc\F2806x_OscComp.d" "C2806XSrc\F2806x_PieCtrl.d" "C2806XSrc\F2806x_PieVect.d" "C2806XSrc\F2806x_Sci.d" "C2806XSrc\F2806x_Spi.d" "C2806XSrc\F2806x_SysCtrl.d" "SysSoure\BATAlgorithm.d" "SysSoure\BAT_LTC6802.d" "SysSoure\DSP28x_Project.d" "SysSoure\ProtectRelay.d" "SysSoure\main.d" 
+	-$(RM) "C2806XSrc\F2806x_Adc.obj" "C2806XSrc\F2806x_CSMPasswords.obj" "C2806XSrc\F2806x_CodeStartBranch.obj" "C2806XSrc\F2806x_CpuTimers.obj" "C2806XSrc\F2806x_DBGIER.obj" "C2806XSrc\F2806x_DefaultIsr.obj" "C2806XSrc\F2806x_Dma.obj" "C2806XSrc\F2806x_ECan.obj" "C2806XSrc\F2806x_EPwm.obj" "C2806XSrc\F2806x_EQep.obj" "C2806XSrc\F2806x_GlobalVariableDefs.obj" "C2806XSrc\F2806x_Gpio.obj" "C2806XSrc\F2806x_I2C.obj" "C2806XSrc\F2806x_Mcbsp.obj" "C2806XSrc\F2806x_MemCopy.obj" "C2806XSrc\F2806x_OscComp.obj" "C2806XSrc\F2806x_PieCtrl.obj" "C2806XSrc\F2806x_PieVect.obj" "C2806XSrc\F2806x_Sci.obj" "C2806XSrc\F2806x_Spi.obj" "C2806XSrc\F2806x_SysCtrl.obj" "C2806XSrc\F2806x_usDelay.obj" "SysSoure\BATAlgorithm.obj" "SysSoure\BAT_LTC6802.obj" "SysSoure\DSP28x_Project.obj" "SysSoure\NVRAM.obj" "SysSoure\ProtectRelay.obj" "SysSoure\main.obj" 
+	-$(RM) "C2806XSrc\F2806x_Adc.d" "C2806XSrc\F2806x_CpuTimers.d" "C2806XSrc\F2806x_DefaultIsr.d" "C2806XSrc\F2806x_Dma.d" "C2806XSrc\F2806x_ECan.d" "C2806XSrc\F2806x_EPwm.d" "C2806XSrc\F2806x_EQep.d" "C2806XSrc\F2806x_GlobalVariableDefs.d" "C2806XSrc\F2806x_Gpio.d" "C2806XSrc\F2806x_I2C.d" "C2806XSrc\F2806x_Mcbsp.d" "C2806XSrc\F2806x_MemCopy.d" "C2806XSrc\F2806x_OscComp.d" "C2806XSrc\F2806x_PieCtrl.d" "C2806XSrc\F2806x_PieVect.d" "C2806XSrc\F2806x_Sci.d" "C2806XSrc\F2806x_Spi.d" "C2806XSrc\F2806x_SysCtrl.d" "SysSoure\BATAlgorithm.d" "SysSoure\BAT_LTC6802.d" "SysSoure\DSP28x_Project.d" "SysSoure\NVRAM.d" "SysSoure\ProtectRelay.d" "SysSoure\main.d" 
 	-$(RM) "C2806XSrc\F2806x_CSMPasswords.d" "C2806XSrc\F2806x_CodeStartBranch.d" "C2806XSrc\F2806x_DBGIER.d" "C2806XSrc\F2806x_usDelay.d" 
 	-@echo 'Finished clean'
 	-@echo ' '

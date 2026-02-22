@@ -21,6 +21,8 @@ Note: In this software, the default inverter is supposed to be DMC1500 board.
 #include "F2806x_Device.h"      // F2806x Headerfile Include File
 #include "F2806x_Examples.h"    // F2806x Examples Include File
 #include "DSP28x_Project.h"
+
+
 #ifndef PARAMETER_H
 #define PARAMETER_H
 
@@ -100,9 +102,9 @@ Note: In this software, the default inverter is supposed to be DMC1500 board.
 /*
  * LED00 indicates SYSTEM STATE status
  */
-#define LEDSysState_H              GpioDataRegs.GPBSET.bit.GPIO58=1 //System Fault State  LED
-#define LEDSysState_L              GpioDataRegs.GPBCLEAR.bit.GPIO58=1
-#define LEDSysState_T              GpioDataRegs.GPBTOGGLE.bit.GPIO58=1
+#define LEDSysState_H            GpioDataRegs.GPBSET.bit.GPIO58=1 //System Fault State  LED
+#define LEDSysState_L            GpioDataRegs.GPBCLEAR.bit.GPIO58=1
+#define LEDSysState_T            GpioDataRegs.GPBTOGGLE.bit.GPIO58=1
 
 /*
  *  LED01 indicates SYSTEM Fault status
@@ -222,7 +224,7 @@ Note: In this software, the default inverter is supposed to be DMC1500 board.
 #define SysRegTimer300msec   299
 #define SysRegTimer500msec   499
 #define SysRegTimer1000msec  1000
-#define CellVoltsampling100msec 50
+#define CellVoltsampling100msec 100
 
 /*-------------------------------------------------------------------------------
  TMS320F28335 CLK SET UP 

@@ -88,6 +88,7 @@ void InitECana(void)
            ECanaShadow.CANMC.all = ECanaRegs.CANMC.all;
            ECanaShadow.CANMC.bit.SCB = 1;  // eCAN Mode. 모든 Mail Box를 사용할 수 있다.
            ECanaShadow.CANMC.bit.ABO = 1;  ///
+           ECanaShadow.CANMC.bit.DBO = 0;
            ECanaRegs.CANMC.all = ECanaShadow.CANMC.all;
 
 
@@ -212,16 +213,13 @@ void InitECana(void)
        /* Configure bit timing parameters for eCANA*/
 
            ECanaShadow.CANMC.all = ECanaRegs.CANMC.all;
-
            ECanaShadow.CANMC.bit.CCR = 1;            // Set CCR = 1
            ECanaRegs.CANMC.all = ECanaShadow.CANMC.all;
-
            // Wait until the CPU has been granted permission to change the configuration registers
            do
            {
              ECanaShadow.CANES.all = ECanaRegs.CANES.all;
            } while(ECanaShadow.CANES.bit.CCE != 1 );       // Wait for CCE bit to be set..
-
            ECanaShadow.CANBTC.all = 0;
 
 

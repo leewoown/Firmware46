@@ -10,6 +10,7 @@
 #include "ProtectRelay.h"
 #include "BAT_LTC6802.h"
 #include "BATAlgorithm.h"
+#include "NVRAM.h"
 #include <stdio.h>
 #include <math.h>
 #include <string.h>
@@ -51,9 +52,10 @@ void Bat80V_FanControlHandle(PrtectRelayReg *p);
 void Cal80VSysVoltageHandle(SystemReg *s);
 void Cal80VSysTemperatureHandle(SystemReg *s);
 void Cal80VSysCurrentHandle(SystemReg *s);
-void CalFarasis52AhRegsInit(SocReg *P);
-void CalFarasis52AhSocInit(SocReg *P);
-void CalFarasis52AhSocHandle(SocReg *P);
+void CalFarasis40AhRegsInit(SocReg *P);
+extern void CalFarasis40AhRegsInit(SocReg *P);
+extern void CalFarasis40AhSocInit(SocReg *P);
+extern void CalFarasis40AhSocHandle(SocReg *P);
 void Cal80VSysFaultCheck(SystemReg *s);
 void Cal80VSysAlarmtCheck(SystemReg *s);
 /*
@@ -62,13 +64,15 @@ void Cal80VSysAlarmtCheck(SystemReg *s);
 void Cal12VSysVoltageHandle(SystemReg *s);
 void Cal12VSysTemperatureHandle(SystemReg *s);
 void Cal12VSysCurrentHandle(SystemReg *s);
-void CalFrey60AhRegsInit(SocReg *P);
-void CalFrey60AhSocInit(SocReg *P);
-void CalFrey60AhSocHandle(SocReg *P);
+//void CalFrey60AhRegsInit(SocReg *P);
+//void CalFrey60AhSocHandle(SocReg *P);
 void Cal12VSysAlarmtCheck(SystemReg *s);
 void Cal12VSysFaultCheck(SystemReg *s);
 
-
+void NVRAM_AZoneSaveHandler(NVRZoneAReg *p);
+void NVRAM_AZoneReadHandler(NVRZoneAReg *p);
+void NVRAM_RecognizeAndInit(NVRZoneAReg *p);
+void NVRAM_StateTest(void);
 /*
  *
  */
@@ -119,9 +123,18 @@ PrtectRelayReg  PrtectRelayRegs;
 SlaveReg        Slave1Regs;
 SlaveReg        Slave2Regs;
 SlaveReg        Slave3Regs;
+
+NVRAllReg       NVRAllRegs;
+NVRZoneAReg     NVRZoneAWRRegs;
+NVRZoneAReg     NVRZoneARDRegs;
+NVRZoneAReg     NVRZoneAInitRegs;
+
+
 CANAReg         CANARegs;
-SocReg          Farasis52AhSocRegs;
-SocReg          Frey60AhSocRegs;
+SocReg          Farasis40AhSocRegs;
+//SocReg          Frey60AhSocRegs;
+float32         testct=0;
+float32         testctabs=0;
 float32         NCMsocTestVoltAGV =3.210;
 float32         NUMsocTestVCT =0.0;
 float32         LFPsocTestVoltAGV =3.050;
@@ -130,7 +143,9 @@ float32         Slave1Temps=0;
 float32         Slave2Temps=0;
 float32         Slave3Temps=0;
 unsigned int    ProtectRelayCyle=0;
-unsigned int LFPINITFLAG=1;
+unsigned int    LFPINITFLAG=1;
+
+
 //extern unsigned int    CellVoltUnBalaneFaulCount=0;
 void main(void)
 {
@@ -204,9 +219,7 @@ void main(void)
     Slave3Regs.StateMachine =STATE_BATIDLE;
     while(1)
     {
-
         SysRegs.Maincount++;
-
         switch(SysRegs.SysMachine)
         {
             case System_STATE_INIT:
@@ -214,15 +227,14 @@ void main(void)
                  SysTimerINIT(&SysRegs);
                  SysVarINIT(&SysRegs);
                  CANRegVarINIT(&CANARegs);
-                 ProtectRelayVarINIT(&PrtectRelayRegs);
-                 CalFarasis52AhRegsInit(&Farasis52AhSocRegs);
-                 CalFrey60AhRegsInit(&Frey60AhSocRegs);
+                 CalFarasis40AhSocInit(&Farasis40AhSocRegs);
                  SysRegs.BAT80VDigitalOutPutReg.bit.LEDAlarmOUT=0;
                  SysRegs.BAT80VDigitalOutPutReg.bit.LEDFaultOUT=0;
                  SysRegs.BAT80VDigitalOutPutReg.bit.LEDProtectOUT=0;
                  SysRegs.BAT80VStateReg.bit.CANCOMEnable=0;
                  SysRegs.BAT80VStateReg.bit.BalanceMode=0;
                  SysRegs.BAT80VStateReg.bit.INITOK=0;
+                 NVRAllRegs.SEQTimeTick=0;
                  CANARegs.BAT80VFaultCT = 0;
                  SysRegs.Bat80VFaultCurrentF=0.0;
                  /*
@@ -241,8 +253,6 @@ void main(void)
                  CANARegs.MailBox0RxCount =0;
                  CANARegs.MailBox1RxCount =0;
                  CANARegs.MailBox2RxCount =0;
-           //      CANARegs.CellVoltagteTotalNum=0;
-          //      CANARegs.CellVoltagteStartNum=0;
                  /*
                   *
                   */
@@ -252,9 +262,8 @@ void main(void)
                      Slave1Regs.ErrorCount=0;
                      SlaveBMSIint(&Slave1Regs);
                      Slave1Regs.Balance.all=0x0000;
-
-                     memset(&Slave1Regs.CellVoltage[0],3200,12);
-                     memset(&Slave1Regs.CellTemperature[0],300,8);
+                     memset(&Slave1Regs.CellVoltage[0],3250,12);
+                     memset(&Slave1Regs.CellTemperature[0],200,12);
                      Slave1Regs.StateMachine = STATE_BATSTANDBY;
                  }
                  if(Slave2Regs.StateMachine==STATE_BATIDLE)
@@ -263,32 +272,17 @@ void main(void)
                       Slave2Regs.ErrorCount=0;
                       SlaveBMSIint(&Slave2Regs);
                       Slave2Regs.Balance.all=0x0000;
-                      memset(&Slave2Regs.CellVoltage[0],3200,12);
-                      memset(&Slave2Regs.CellTemperature[0],300,8);
+                      memset(&Slave2Regs.CellVoltage[0],3250,12);
+                      memset(&Slave2Regs.CellTemperature[0],200,12);
                       Slave2Regs.StateMachine = STATE_BATSTANDBY;
-                  }
-                 if(Slave3Regs.StateMachine==STATE_BATIDLE)
-                  {
-                      Slave3Regs.ID=BMS_ID_3;
-                      Slave3Regs.ErrorCount=0;
-                      SlaveBMSIint(&Slave3Regs);
-                      Slave3Regs.Balance.all=0x0000;
-                      memset(&Slave3Regs.CellVoltage[0],3200,12);
-                      memset(&Slave3Regs.CellTemperature[0],300,8);
-                      Slave3Regs.StateMachine = STATE_BATSTANDBY;
                   }
                  SysRegs.BAT80VStateReg.bit.CANCOMEnable=0;
                  SysRegs.BAT80VStateReg.bit.BalanceMode=0;
                  SysRegs.BalanceModeCount=0;
                  SysRegs.BalanceTimeCount=0;
-
-                 // delay_ms(500);
-
-                  Farasis52AhSocRegs.state=SOC_STATE_IDLE;
-                  Frey60AhSocRegs.state=SOC_STATE_IDLE;
-                  SysRegs.BAT80VFaulBuftReg.all=0;
-                  SysRegs.BAT12VFaulBuftReg.all=0;
-                  SysRegs.SysMachine=System_STATE_STANDBY;
+                 Farasis40AhSocRegs.state=SOC_STATE_IDLE;
+                 SysRegs.BAT80VFaulBuftReg.all=0;
+                 SysRegs.SysMachine=System_STATE_STANDBY;
 
             break;
             case System_STATE_STANDBY:
@@ -296,65 +290,51 @@ void main(void)
                   SysRegs.BAT80VStateReg.bit.CANCOMEnable=0;
                   SysRegs.BAT80VDigitalOutPutReg.bit.LEDAlarmOUT=0;
                   SysRegs.BAT80VDigitalOutPutReg.bit.LEDFaultOUT=0;
-                  /*
-                   * CELL VOLTAGE measurement
-                   */
-                  Slave1Regs.StateMachine = STATE_BATREAD;
-                  Slave2Regs.StateMachine = STATE_BATREAD;
-                  Slave3Regs.StateMachine = STATE_BATREAD;
-                  Slave1Regs.ID=BMS_ID_1;
-                  SlaveVoltagHandler(&Slave1Regs);
-                  Slave2Regs.ID=BMS_ID_2;
-                  SlaveVoltagHandler(&Slave2Regs);
-                  Slave3Regs.ID=BMS_ID_3;
-                  SlaveVoltagHandler(&Slave3Regs);
-                  /*
-                   * BAT80V CELL VOLTATGE, SOC
-                   * Initialize SOC calculation
-                   */
-                  memcpy(&SysRegs.Bat80VCellVoltageF[0],     &Slave1Regs.CellVoltageF[0],sizeof(float32)*12);
-                  memcpy(&SysRegs.Bat80VCellVoltageF[12],    &Slave2Regs.CellVoltageF[0],sizeof(float32)*12);
-                  Cal80VSysVoltageHandle(&SysRegs);
-                  Farasis52AhSocRegs.CellAgvVoltageF = SysRegs.Bat80VCellAgvVoltageF;
-                  CalFarasis52AhSocInit(&Farasis52AhSocRegs);
-                  SysRegs.Bat80VSOCF=Farasis52AhSocRegs.SysSocInitF;
-                  //SysRegs.Bat80VSOCF=51; //test ªË¡¶
-                  Farasis52AhSocRegs.state= SOC_STATE_RUNNING;
-                  /*
-                   * BAT12V CELL VOLTATGE, SOC
-                   * Initialize SOC calculation
-                   */
-                //  memcpy(&SysRegs.Bat12VCellVoltageF[0], &Slave3Regs.CellVoltageF[0],sizeof(float32)*4);
-                //  Cal12VSysVoltageHandle(&SysRegs);
-                //  Frey60AhSocRegs.CellAgvVoltageF = SysRegs.Bat12VCellAgvVoltageF;
-                //  CalFrey60AhSocInit(&Frey60AhSocRegs);
-               //   SysRegs.Bat12VSOCF=Frey60AhSocRegs.SysSocInitF;
-                //  Frey60AhSocRegs.state= SOC_STATE_RUNNING;
-
-                  /*
-                   * CELL temperature measurement
-                   */
-                  for(SysRegs.TempInitCount=0;SysRegs.TempInitCount<24;SysRegs.TempInitCount++)
+                  for(SysRegs.InitValuleCnt=0;SysRegs.InitValuleCnt<20;SysRegs.InitValuleCnt++)
                   {
+                      /*
+                       * CELL VOLTAGE measurement
+                       */
+                      Slave1Regs.StateMachine = STATE_BATREAD;
+                      Slave2Regs.StateMachine = STATE_BATREAD;
                       Slave1Regs.ID=BMS_ID_1;
-                      Slave1Regs.BATICDO.bit.GPIO1=1;
-                      SlaveBMSDigiteldoutOHandler(&Slave1Regs);
-                      SalveTempsHandler(&Slave1Regs);
-                      delay_ms(1);
-
-
+                      SlaveVoltagHandler(&Slave1Regs);
                       Slave2Regs.ID=BMS_ID_2;
-                      Slave2Regs.BATICDO.bit.GPIO1=1;
-                      SlaveBMSDigiteldoutOHandler(&Slave2Regs);
-                      SalveTempsHandler(&Slave2Regs);
-                      delay_ms(1);
-
+                      SlaveVoltagHandler(&Slave2Regs);
+                      /*
+                       * BAT80V CELL VOLTATGE, SOC
+                       * Initialize SOC calculation
+                       */
+                      memcpy(&SysRegs.Bat80VCellVoltageF[0],     &Slave1Regs.CellVoltageF[0],sizeof(float32)*12);
+                      memcpy(&SysRegs.Bat80VCellVoltageF[12],    &Slave2Regs.CellVoltageF[0],sizeof(float32)*12);
+                      Cal80VSysVoltageHandle(&SysRegs);
+                      /*
+                       * CELL temperature measurement
+                       */
+                      for(SysRegs.TempInitCount=0;SysRegs.TempInitCount<24;SysRegs.TempInitCount++)
+                      {
+                          Slave1Regs.ID=BMS_ID_1;
+                          Slave1Regs.BATICDO.bit.GPIO1=1;
+                          SlaveBMSDigiteldoutOHandler(&Slave1Regs);
+                          SalveTempsHandler(&Slave1Regs);
+                          delay_ms(1);
+                          Slave2Regs.ID=BMS_ID_2;
+                          Slave2Regs.BATICDO.bit.GPIO1=1;
+                          SlaveBMSDigiteldoutOHandler(&Slave2Regs);
+                          SalveTempsHandler(&Slave2Regs);
+                          delay_ms(1);
+                      }
+                      memcpy(&SysRegs.Bat80VCellTemperatureF[0],     &Slave1Regs.CellTemperatureF[0],sizeof(float32)*12);
+                      memcpy(&SysRegs.Bat80VCellTemperatureF[12],    &Slave2Regs.CellTemperatureF[0],sizeof(float32)*12);
+                      NVRAM_AZoneReadHandler(&NVRZoneARDRegs);
+                      Farasis40AhSocRegs.NVRSocInitF = (float32)NVRZoneARDRegs.LastSOC/10.0F;
+                      Farasis40AhSocRegs.CellAgvVoltageF = SysRegs.Bat80VCellAgvVoltageF;
+                      CalFarasis40AhSocInit(&Farasis40AhSocRegs);
+                      SysRegs.Bat80VSOCF=Farasis40AhSocRegs.SysSocInitF;
+                      //NVRAM_RecognizeAndInit(&NVRZoneAInitRegs);
+                     // NVRZoneAWRRegs.SysTimeTick = NVRZoneAInitRegs.SysTimeTick;
+                     // NVRZoneAWRRegs.LastSOC    =  NVRZoneAInitRegs.LastSOC;
                   }
-                //  memcpy(SysRegs.Bat80VCellTemperatureF,     Slave1Regs.CellTemperatureF,    12u*sizeof(SysRegs.Bat80VCellTemperatureF[0]));
-                //  memcpy(SysRegs.Bat80VCellTemperatureF+12,  Slave2Regs.CellTemperatureF,    12u*sizeof(SysRegs.Bat80VCellTemperatureF[0]));
-                  memcpy(&SysRegs.Bat80VCellTemperatureF[0],     &Slave1Regs.CellTemperatureF[0],sizeof(float32)*12);
-                  memcpy(&SysRegs.Bat80VCellTemperatureF[12],    &Slave2Regs.CellTemperatureF[0],sizeof(float32)*12);
-                  delay_ms(200);
                   /*
                    * SChange the state machine to System_STATE_READY
                    */
@@ -364,11 +344,12 @@ void main(void)
                   SysRegs.BAT80VFaultReg.bit.CellIR_OV=0;
                   SysRegs.BAT80VFaultReg.bit.PackOcTime_Err =0;
                   SysRegs.BAT80VFaultReg.bit.PrtcOcEvent_Err =0;
-                  SysRegs.SysMachine=System_STATE_READY;
                   CANATX(0x600,8,CANARegs.SwVerProducttype.all,Product_Voltage,Product_Capacity,CANARegs.BAT80VConfing);
                   SysRegs.BAT80VStateReg.bit.CANCOMEnable=1;
                   SysRegs.BAT80VStateReg.bit.INITOK=1;
-
+                  NVRAllRegs.SEQ=NVRAM_AZoneSave;
+                  SysRegs.SysMachine=System_STATE_READY;
+                  Farasis40AhSocRegs.state= SOC_STATE_RUNNING;
             break;
             case System_STATE_READY:
                  SysRegs.BAT80VStateReg.bit.CANCOMEnable=1;
@@ -504,11 +485,10 @@ void main(void)
                  */
                 Slave1Regs.Balance.all = 0x0000;
                 Slave2Regs.Balance.all = 0x0000;
-                Slave3Regs.Balance.all = 0x0000;
+              //Slave3Regs.Balance.all = 0x0000;
                 SlaveBmsBalance(&Slave1Regs);
                 SlaveBmsBalance(&Slave2Regs);
-                SlaveBmsBalance(&Slave3Regs);
-
+              //  SlaveBmsBalance(&Slave3Regs);
 
                 Slave1Regs.ID=BMS_ID_1;
                 SlaveVoltagHandler(&Slave1Regs);
@@ -540,7 +520,6 @@ void main(void)
         }
         if(SysRegs.CellTempssampling>50)
         {
-
             Slave1Regs.ID=BMS_ID_1;
             Slave1Regs.BATICDO.bit.GPIO1=1;
             SlaveBMSDigiteldoutOHandler(&Slave1Regs);
@@ -548,20 +527,106 @@ void main(void)
             SalveTempsHandler(&Slave1Regs);
             delay_ms(1);
 
-
             Slave2Regs.ID=BMS_ID_2;
             Slave2Regs.BATICDO.bit.GPIO1=1;
             SlaveBMSDigiteldoutOHandler(&Slave2Regs);
             delay_ms(5);
             SalveTempsHandler(&Slave2Regs);
             delay_ms(1);
-           SysRegs.CellTempssampling=0;
+            SysRegs.CellTempssampling=0;
 
            Slave1Regs.BatICTempsF = Slave1Temps;
            LTC6804_DieTemperatureRead(BMS_ID_1, &Slave1Temps);
         }
+        if((NVRAllRegs.SEQTimeTick>100)&&(SysRegs.BAT80VStateReg.bit.INITOK==1))
+        {
+            NVRZoneAWRRegs.NVramtatusRegs.all=CANARegs.NVRSetRegs.all;
+            if(NVRZoneAWRRegs.NVramtatusRegs.bit.NVRManual==1)
+            {
+                NVRZoneAWRRegs.NVramtatusRegs.bit.NVRSocInit=0;
+                NVRZoneAWRRegs.NVramtatusRegs.bit.NVRforceWR=0;
+                NVRZoneAWRRegs.NVramtatusRegs.bit.NVRInit=0;
+                NVRAllRegs.SEQ=NVRAM_MANUALMode;
 
+            }
+            if(NVRZoneAWRRegs.NVramtatusRegs.bit.NVRSocInit==1)
+            {
+                NVRZoneAWRRegs.NVramtatusRegs.bit.NVRInit=0;
+                NVRZoneAWRRegs.NVramtatusRegs.bit.NVRforceWR=0;
+                NVRAllRegs.SEQ=NVRAM_NVRSocInit;
 
+            }
+            if(NVRZoneAWRRegs.NVramtatusRegs.bit.NVRforceWR==1)
+            {
+                NVRZoneAWRRegs.NVramtatusRegs.bit.NVRInit=0;
+                NVRZoneAWRRegs.NVramtatusRegs.bit.NVRSocInit=0;
+                NVRAllRegs.SEQ=NVRAM_NVRforceWR;
+            }
+            if(NVRZoneAWRRegs.NVramtatusRegs.bit.NVRInit==1)
+            {
+                NVRZoneAWRRegs.NVramtatusRegs.bit.NVRforceWR=0;
+                NVRZoneAWRRegs.NVramtatusRegs.bit.NVRSocInit=0;
+                NVRAllRegs.SEQ=NVRAM_NVRInit;
+            }
+            switch(NVRAllRegs.SEQ)
+            {
+                case NVRAM_AZoneSave :
+                      NVRZoneAWRRegs.MetaVersion=Product_Version;
+                      NVRZoneAWRRegs.LastState = NVRZoneAWRRegs.SysTimeTick++;
+                      NVRZoneAWRRegs.LastSOC   = (int16)SysRegs.Bat80VSOCF*10;
+                      NVRAM_AZoneSaveHandler(&NVRZoneAWRRegs);
+                      NVRAllRegs.SEQ=NVRAM_AZoneRead;
+                      NVRAllRegs.DebugCount++;
+                break;
+                case NVRAM_AZoneRead :
+                     NVRAM_AZoneReadHandler(&NVRZoneARDRegs);
+                     if(NVRAllRegs.DebugCount>200)
+                     {
+                         NVRAllRegs.DebugCount=0;
+                     }
+                     NVRAllRegs.SEQ=NVRAM_AZoneSave;
+                break;
+                case NVRAM_BZoneSave :
+
+                break;
+                case NVRAM_CZoneSave :
+
+                break;
+                case NVRAM_DZoneSave :
+
+                break;
+                case NVRAM_NVRInit :
+                     NVRZoneAWRRegs.LastSOC=0;
+                     NVRZoneAWRRegs.MetaVersion=0;
+                     NVRZoneAWRRegs.LastState=0;
+                     NVRZoneAWRRegs.LogHeadIndex=0;
+                     NVRZoneAWRRegs.EventHeadIndex=0;
+                     NVRZoneAWRRegs.SysTimeTick=0;
+                     NVRZoneAWRRegs.LastLogTimestamp=0;
+                     NVRZoneAWRRegs.LastEventTimestamp=0;
+                     NVRAM_AZoneSaveHandler(&NVRZoneAWRRegs);
+                     SysRegs.SysMachine=System_STATE_INIT;
+                     NVRAllRegs.SEQ=NVRAM_AZoneRead;
+                break;
+                case NVRAM_NVRforceWR :
+
+                break;
+                case NVRAM_NVRSocInit :
+                    NVRZoneAWRRegs.LastSOC          = CANARegs.NVRSocInit;
+                    Farasis40AhSocRegs.SysSocInitF  = CANARegs.NVRSocInit;
+                    Farasis40AhSocRegs.CTCount=0;
+                    NVRAM_AZoneSaveHandler(&NVRZoneAWRRegs);
+                    SysRegs.SysMachine=System_STATE_READY;
+                    NVRAllRegs.SEQ=NVRAM_AZoneRead;
+                break;
+                case NVRAM_MANUALMode :
+
+                break;
+                default :
+                break;
+            }
+            NVRAllRegs.SEQTimeTick=0;
+        }
         if(SysRegs.Maincount>3000){SysRegs.Maincount=0;}
 
 
@@ -575,6 +640,7 @@ void main(void)
 interrupt void cpu_timer0_isr(void)
 {
    SysRegs.MainIsr1++;
+   NVRAllRegs.SEQTimeTick++;
    SysRegs.SysRegTimer5msecCount++;
    SysRegs.SysRegTimer10msecCount++;
    SysRegs.SysRegTimer50msecCount++;
@@ -604,42 +670,26 @@ interrupt void cpu_timer0_isr(void)
        Cal80VSysCurrentHandle(&SysRegs);
    }
    /*
-    *  Farasis52AhSocRegs.CellAgvVoltageF = NCMsocTestVoltAGV;
-    *  Farasis52AhSocRegs.SysSoCCTF       = NUMsocTestVCT;
-    *  Farasis52AhSocRegs.SysSoCCTAbsF    = NUMsocTestVCT;
+    *  Farasis40AhSocRegs.CellAgvVoltageF = NCMsocTestVoltAGV;
+    *  Farasis40AhSocRegs.SysSoCCTF       = NUMsocTestVCT;
+    *  Farasis40AhSocRegs.SysSoCCTAbsF    = NUMsocTestVCT;
     */
-   //Farasis52ASocRegs
-   Farasis52AhSocRegs.CellAgvVoltageF = SysRegs.Bat80VCellAgvVoltageF;
-   Farasis52AhSocRegs.SysSoCCTF       = SysRegs.Bat80VCurrentF;
-   Farasis52AhSocRegs.SysSoCCTAbsF    = SysRegs.Bat80VCurrentAsbF;
-   CalFarasis52AhSocHandle(&Farasis52AhSocRegs);
-   if(Farasis52AhSocRegs.SoCStateRegs.bit.CalMeth==0)
+   //Farasis40AhSocRegs
+   //SysRegs.Bat80VCurrentF=testct;
+   //SysRegs.Bat80VCurrentAsbF=testctabs;
+   Farasis40AhSocRegs.CellAgvVoltageF = SysRegs.Bat80VCellAgvVoltageF;
+   Farasis40AhSocRegs.SysSoCCTF       = SysRegs.Bat80VCurrentF;
+   Farasis40AhSocRegs.SysSoCCTAbsF    = SysRegs.Bat80VCurrentAsbF;
+   Farasis40AhSocRegs.NVRSocInitF = (float32)NVRZoneARDRegs.LastSOC/10.0F;
+   CalFarasis40AhSocHandle(&Farasis40AhSocRegs);
+   if(Farasis40AhSocRegs.SoCStateRegs.bit.CalMeth==0)
    {
-       SysRegs.Bat80VSOCF=Farasis52AhSocRegs.SysSocInitF;
+       SysRegs.Bat80VSOCF=Farasis40AhSocRegs.SysSocInitF;
    }
-   if(Farasis52AhSocRegs.SoCStateRegs.bit.CalMeth==1)
+   else if(Farasis40AhSocRegs.SoCStateRegs.bit.CalMeth==1)
    {
-       SysRegs.Bat80VSOCF=Farasis52AhSocRegs.SysSOCF;
+       SysRegs.Bat80VSOCF=Farasis40AhSocRegs.SysSOCF;
    }
-   /*
-    * Frey60AhSocRegs.CellAgvVoltageF = LFPsocTestVoltAGV;
-    * Frey60AhSocRegs.SysSoCCTF       = LFPsocTestVCT;
-    * Frey60AhSocRegs.SysSoCCTAbsF    = LFPsocTestVCT;
-    */
-   //Frey60AhSocRegs
-   Frey60AhSocRegs.CellAgvVoltageF = SysRegs.Bat12VCellAgvVoltageF;
-   Frey60AhSocRegs.SysSoCCTF       = -1.0* SysRegs.Bat12VCurrentF;
-   Frey60AhSocRegs.SysSoCCTAbsF    =  SysRegs.Bat12VCurrentAsbF;
-   CalFrey60AhSocHandle(&Frey60AhSocRegs);
-   if(Frey60AhSocRegs.SoCStateRegs.bit.CalMeth==0)
-   {
-       SysRegs.Bat12VSOCF=Frey60AhSocRegs.SysSocInitF;
-   }
-   if(Frey60AhSocRegs.SoCStateRegs.bit.CalMeth==1)
-   {
-       SysRegs.Bat12VSOCF=Frey60AhSocRegs.SysSOCF;
-   }
-
    /*
     * 80V Battery Alarm & Fault Check
     */
@@ -685,13 +735,7 @@ interrupt void cpu_timer0_isr(void)
    switch(SysRegs.SysRegTimer10msecCount)
    {
        case 1:
-               SysRegs.SysCanRxCount++;
-               if(SysRegs.SysCanRxCount>=5000)
-               {
-                   CANARegs.PMSCMDRegs.bit.RUNStatus=0;
-                   SysRegs.BAT80VFaultReg.bit.PackCAN_ERR=1;
-                   SysRegs.SysCanRxCount=11000;
-               }
+
        break;
        case 2:
                if(SysRegs.BAT80VStateReg.bit.CANCOMEnable==1)
@@ -707,13 +751,7 @@ interrupt void cpu_timer0_isr(void)
        case 3:
                if(SysRegs.BAT80VStateReg.bit.CANCOMEnable==1)
                {
-                 CANARegs.BAT12VPT = (unsigned int)(SysRegs.Bat12VVoltageF*10);
-                 CANARegs.BAT12VCT = (int)(SysRegs.Bat12VCurrentF*-10.0);
-                 CANARegs.BAT12VSOC =(unsigned int)(SysRegs.Bat12VSOCF*10);
-                 SysRegs.Bat12VSOHF=100;
-                 CANARegs.BAT12VSOH =(unsigned int)(SysRegs.Bat12VSOHF*10);
-                //At 80MHZ, operation time is 0.151msec
-                // CANATX(0x607,8,CANARegs.BAT12VPT,CANARegs.BAT12VCT,CANARegs.BAT12VSOC,CANARegs.BAT12VSOH );
+
                }
        break;
        case 5:
@@ -733,8 +771,9 @@ interrupt void cpu_timer0_isr(void)
                    CANARegs.BAT80VDigitalOutPutReg.bit.CHARlyOUT = PrtectRelayRegs.State.bit.PreRelayDO;
                    CANARegs.BAT80VDigitalOutPutReg.bit.PRlyOUT   = PrtectRelayRegs.State.bit.PRelayDO;
                    CANARegs.BAT80VStatus.bit.BalanceEN           = SysRegs.BAT80VStateReg.bit.BalanceMode;
-                   CANARegs.BAT80VAh = (int)(SysRegs.Bat80VAhF*10);
-                   CANATX(0x602,8,CANARegs.BAT80VStatus.all,CANARegs.BAT80VDigitalOutPutReg.all,CANARegs.BAT80VAh,0x000);
+                   SysRegs.BAT80VStateReg.bit.SocMode            = Farasis40AhSocRegs.SoCStateRegs.bit.CalMeth;
+                   CANARegs.BAT80VAh = (int)(Farasis40AhSocRegs.SysAhF*10);
+                   CANATX(0x602,8,CANARegs.BAT80VStatus.all,CANARegs.BAT80VDigitalOutPutReg.all,CANARegs.BAT80VAh,SysRegs.BAT80VStateReg.all);
                }
 
        default :
@@ -781,7 +820,13 @@ interrupt void cpu_timer0_isr(void)
    {
        case 5:
                 //At 80MHZ, operation time is 0.151msec
-
+                SysRegs.SysCanRxCount++;
+                if(SysRegs.SysCanRxCount>=10)
+                {
+                    CANARegs.PMSCMDRegs.bit.RUNStatus=0;
+                    SysRegs.BAT80VFaultReg.bit.PackCAN_ERR=1;
+                    SysRegs.SysCanRxCount=11000;
+                 }
        break;
        case 8:
                 //At 80MHZ, operation time is 0.151msec
@@ -820,10 +865,6 @@ interrupt void cpu_timer0_isr(void)
                 if(SysRegs.BAT80VStateReg.bit.CANCOMEnable==1)
                 {
 
-                    //SysRegs.Bat80VCellMaxTemperatureF =S//18.6+SysRegs.NumB;
-                    //SysRegs.Bat80VCellMinTemperatureF =//16.3+SysRegs.NumB;
-                    //SysRegs.Bat80VCellAgvTemperatureF =//(SysRegs.Bat80VCellMaxTemperatureF+SysRegs.Bat80VCellMinTemperatureF)/2;
-                    //SysRegs.Bat80VCellDivTemperatureF = //SysRegs.Bat80VCellMaxTemperatureF-SysRegs.Bat80VCellMinTemperatureF;
                     CANARegs.BAT80VTemperaturelMAX    = (int)(SysRegs.Bat80VCellMaxTemperatureF*10);
                     CANARegs.BAT80VTemperaturelMIN    = (int)(SysRegs.Bat80VCellMinTemperatureF*10);
                     CANARegs.BAT80VTemperatureAVG     = (int)(SysRegs.Bat80VCellAgvTemperatureF*10);
@@ -834,16 +875,34 @@ interrupt void cpu_timer0_isr(void)
        case 20:
                 if(SysRegs.BAT80VStateReg.bit.CANCOMEnable==1)
                 {
-                   //CANARegs.BAT12VStatus_A.bit.BalanceEN
-                   CANARegs.BAT12VStatus_A.bit.PRelayEN=1;
-                   CANARegs.BAT12VAh = (int)(SysRegs.Bat12VAhF*10);
-                   //CANATX(0x608,8,CANARegs.BAT12VStatus_A.all,0x0000,CANARegs.BAT12VAh,0X000);
+                   CANARegs.BAT80VBatIRlMAX=50;
+                   CANARegs.BAT80VBatIRlMIN=40;
+                   CANARegs.BAT80VBatIRAVG=45;
+                   CANARegs.BAT80VBatIRDiv=CANARegs.BAT80VBatIRlMAX-CANARegs.BAT80VBatIRlMIN;
+                   CANATX(0x607,8,CANARegs.BAT80VBatIRlMAX,CANARegs.BAT80VBatIRlMIN,CANARegs.BAT80VBatIRAVG,CANARegs.BAT80VBatIRDiv);
                 }
        break;
        case 23:
                 if(SysRegs.BAT80VStateReg.bit.CANCOMEnable==1)
                 {
-                  //CANATX(0x609,8,SysRegs.BAT12VAlarmReg.all,SysRegs.BAT12VFaultReg.all,0X000,0X000);
+                    if(Slave1Regs.ErrorCount>200)
+                    {
+                        Slave1Regs.ErrorCount=0;
+                    }
+                    if(Slave2Regs.ErrorCount>200)
+                    {
+                        Slave2Regs.ErrorCount=0;
+                    }
+                    CANARegs.CANTxA = ComBine(CANARegs.MailBox0RxCount,CANARegs.MailBoxRxCount);
+                    CANARegs.CANTxB = ComBine(CANARegs.MailBox3RxCount,CANARegs.MailBox2RxCount);
+                    CANARegs.CANTxC = ComBine(Slave1Regs.ErrorCount,SysRegs.SysCanRxCount);
+                    CANARegs.CANTxD = ComBine(0,Slave2Regs.ErrorCount);
+                    CANATX(0x608,8,CANARegs.CANTxA,CANARegs.CANTxB,CANARegs.CANTxC, CANARegs.CANTxD);
+                    CANARegs.AlarmNum +=1;
+                    if(CANARegs.AlarmNum>=13)
+                    {
+                        CANARegs.AlarmNum =0;
+                    }
                 }
        break;
        case 26:
@@ -852,66 +911,33 @@ interrupt void cpu_timer0_isr(void)
        case 30:
                if(SysRegs.BAT80VStateReg.bit.CANCOMEnable==1)
                {
-                  // CANARegs.BAT12VoltageMax         = (unsigned int)(SysRegs.Bat12VCellMaxVoltageF*1000);
-                  // CANARegs.BAT12VoltageMin         = (unsigned int)(SysRegs.Bat12VCellMinVoltageF*1000);
-                  // CANARegs.BAT12VoltageAgv         = (unsigned int)(SysRegs.Bat12VCellAgvVoltageF*1000);
-                  // CANARegs.BAT12VoltageDiv         = (unsigned int)(SysRegs.Bat12VCellDivVoltageF*10);
-
-                  // CANATX(0x60A,8,CANARegs.BAT12VoltageMax,CANARegs.BAT12VoltageMin,CANARegs.BAT12VoltageAgv,CANARegs.BAT12VoltageDiv);
+                   CANARegs.CellIRTxA = (CANARegs.CellIRTxNum+0<24) ? CANARegs.BAT80VTemperatureCell[CANARegs.CellIRTxNum+0] : 0;
+                   CANARegs.CellIRTxB = (CANARegs.CellIRTxNum+0<24) ? CANARegs.BAT80VoltageCell[CANARegs.CellIRTxNum+0] : 0;
+                   CANARegs.CellIRTxC = (CANARegs.CellIRTxNum+0<24) ? CANARegs.BAT80VoltageCell[CANARegs.CellIRTxNum+0] : 0;
+                   CANATX(0x609,8,CANARegs.CellIRTxNum,CANARegs.CellIRTxA ,CANARegs.CellIRTxB, CANARegs.CellIRTxC );
+                   if(CANARegs.CellIRTxNum>=24)
+                   {
+                       CANARegs.CellIRTxNum =0;
+                   }
                }
        break;
        case 35:
-           SysRegs.NumA=SysRegs.MainIsr1/300;
-           SysRegs.NumB=(float32)(SysRegs.NumA*0.1);
-               if(SysRegs.BAT80VStateReg.bit.CANCOMEnable==1)
-               {
-                //   SysRegs.Bat12VCellMaxTemperatureF = 19.6+SysRegs.NumB;
-                 //  SysRegs.Bat12VCellMinTemperatureF = 17.6+SysRegs.NumB;
-             //      SysRegs.Bat12VCellAgvTemperatureF = (SysRegs.Bat12VCellMaxTemperatureF+SysRegs.Bat12VCellMinTemperatureF)/2;
-              //     SysRegs.Bat12VCellDivTemperatureF =  SysRegs.Bat12VCellMaxTemperatureF-SysRegs.Bat12VCellMinTemperatureF;
-              //     SysRegs.Bat12VCellMaxTemperatureF     = SysRegs.Bat12VCellMaxTemperatureF-3.0;
-              //     SysRegs.Bat12VCellMinTemperatureF     = SysRegs.Bat12VCellMinTemperatureF-2.0;
-              //     SysRegs.Bat12VCellAgvTemperatureF     =(SysRegs.Bat12VCellMaxTemperatureF+SysRegs.Bat12VCellMinTemperatureF)/2.0;
-              //     SysRegs.Bat12VCellDivTemperatureF     =SysRegs.Bat12VCellMaxTemperatureF-SysRegs.Bat12VCellMinTemperatureF;
-                //   CANARegs.BAT12VTemperatureMAX     = (int)(SysRegs.Bat12VCellMaxTemperatureF*10);
-                 //  CANARegs.BAT12VTemperaturelMIN    = (int)(SysRegs.Bat12VCellMinTemperatureF*10);
-                  // CANARegs.BAT12VTemperatureAVG     = (int)(SysRegs.Bat12VCellAgvTemperatureF*10);
-                  // CANARegs.BAT12VTemperatureDiv     = (int)(SysRegs.Bat12VCellDivTemperatureF*10);
-                   //CANATX(0x60B,8,CANARegs.BAT12VTemperatureMAX,CANARegs.BAT12VTemperaturelMIN,CANARegs.BAT12VTemperatureAVG,CANARegs.BAT12VTemperatureDiv);
-               }
+                 SysRegs.NumA=SysRegs.MainIsr1/300;
+                 SysRegs.NumB=(float32)(SysRegs.NumA*0.1);
+                 if(SysRegs.BAT80VStateReg.bit.CANCOMEnable==1)
+                 {
+                 }
        break;
        case 38:
                if(SysRegs.BAT80VStateReg.bit.CANCOMEnable==1)
                {
-                   /*
-                   CANARegs.CellVoltTxA = (CANARegs.CellVoltTxNum+0<24) ? CANARegs.BAT80VoltageCell[CANARegs.CellVoltTxNum+0] : 0;
-                   CANARegs.CellVoltTxB = (CANARegs.CellVoltTxNum+1<24) ? CANARegs.BAT80VoltageCell[CANARegs.CellVoltTxNum+1] : 0;
-                   CANARegs.CellVoltTxC = (CANARegs.CellVoltTxNum+2<24) ? CANARegs.BAT80VoltageCell[CANARegs.CellVoltTxNum+2] : 0;
-                   CANATX(0x609,8,CANARegs.CellVoltTxNum,CANARegs.CellVoltTxA ,CANARegs.CellVoltTxB,CANARegs.CellVoltTxB);
-
-                   CANARegs.CellVoltTxNum +=3;
-                   if(CANARegs.CellVoltTxNum>=24)
-                   {
-                       CANARegs.CellVoltTxNum =0;
-                   }
-                   */
                }
+
        break;
        case 45:
                if(SysRegs.BAT80VStateReg.bit.CANCOMEnable==1)
                {
-                    /*
-                   CANARegs.CellTempsTxA = (CANARegs.CellTempsTxNum+0<24) ? CANARegs.BAT80VTemperatureCell[CANARegs.CellTempsTxNum+0] : 0;
-                   CANARegs.CellTempsTxB = (CANARegs.CellTempsTxNum+1<24) ? CANARegs.BAT80VTemperatureCell[CANARegs.CellTempsTxNum+1] : 0;
-                   CANARegs.CellTempsTxC = (CANARegs.CellTempsTxNum+2<24) ? CANARegs.BAT80VTemperatureCell[CANARegs.CellTempsTxNum+2] : 0;
-                   CANATX(0x60A,8,CANARegs.CellTempsTxNum,CANARegs.CellTempsTxA ,CANARegs.CellTempsTxB,CANARegs.CellTempsTxC);
 
-                   CANARegs.CellTempsTxNum +=3;
-                   if(CANARegs.CellTempsTxNum>=24)
-                   {
-                       CANARegs.CellTempsTxNum =0;
-                   }
-                   */
                }
 
        break;
@@ -922,7 +948,7 @@ interrupt void cpu_timer0_isr(void)
                     CANARegs.CellIRTxA = (CANARegs.CellIRTxNum+0<24) ? CANARegs.BAT80VTemperatureCell[CANARegs.CellIRTxNum+0] : 0;
                     CANARegs.CellIRTxB = (CANARegs.CellIRTxNum+1<24) ? CANARegs.BAT80VTemperatureCell[CANARegs.CellIRTxNum+1] : 0;
                     CANARegs.CellIRTxC = (CANARegs.CellIRTxNum+2<24) ? CANARegs.BAT80VTemperatureCell[CANARegs.CellIRTxNum+2] : 0;
-                    CANATX(0x607,8,CANARegs.CellIRTxNum,CANARegs.CellIRTxA ,CANARegs.CellIRTxB, 0);
+                    CANATX(0x60A,8,CANARegs.CellIRTxNum,CANARegs.CellIRTxA ,CANARegs.CellIRTxB, 0);
                     CANARegs.CellIRTxNum +=3;
                     if(CANARegs.CellIRTxNum>=24)
                     {
@@ -933,20 +959,7 @@ interrupt void cpu_timer0_isr(void)
        case 55 :
                 if(SysRegs.BAT80VStateReg.bit.CANCOMEnable==1)
                 {
-                  //  CANARegs.MailBoxRxCount //CAN_RXCnt
-                  //  CANARegs.MailBox0RxCount // 80VCT_RXCnt
-                  //  CANARegs.MailBox1RxCount // 12VCT_RXCnt
-                  //  CANARegs.MailBox2RxCount // VCU_RXCnt
-                    CANARegs.CANTxA = ComBine(CANARegs.MailBox0RxCount,CANARegs.MailBoxRxCount);
-                    CANARegs.CANTxB = ComBine(CANARegs.MailBox2RxCount,CANARegs.MailBox1RxCount);
-                    CANARegs.CANTxC = SysRegs.SysCanRxCount;
-                    CANARegs.CANTxD = ComBine(SysRegs.Bat80VAlarmCont[CANARegs.AlarmNum],CANARegs.AlarmNum);
-                    CANATX(0x608,8,CANARegs.CANTxA,CANARegs.CANTxB,CANARegs.CANTxC, CANARegs.CANTxD);
-                    CANARegs.AlarmNum +=1;
-                    if(CANARegs.AlarmNum>=13)
-                    {
-                        CANARegs.AlarmNum =0;
-                    }
+
                 }
        break;
        default:
@@ -998,8 +1011,6 @@ interrupt void cpu_timer0_isr(void)
                    CANARegs.SwVerProducttype.byte.BYTEL = Product_Type;
                    CANARegs.SwVerProducttype.byte.BYTEH = Product_Version;
                    CANARegs.BAT80VConfing = 0x0118;
-                   //CANARegs.BatConfParallelSerial.byte.BYTEL= Product_SysCellVauleS;
-                  // CANARegs.BatConfParallelSerial.byte.BYTEH= Product_SysCellVauleP;
                    CANATX(0x600,8,CANARegs.SwVerProducttype.all,Product_Voltage,Product_Capacity,CANARegs.BAT80VConfing);
                }
 
@@ -1012,7 +1023,7 @@ interrupt void cpu_timer0_isr(void)
    DigitalOutput(&SysRegs);
 
    //
-   InitECan();
+    //InitECan();
    // Acknowledge this interrupt to receive more interrupts from group 1
 
    if(SysRegs.MainIsr1>3000) {SysRegs.MainIsr1=0;}
@@ -1020,7 +1031,6 @@ interrupt void cpu_timer0_isr(void)
 }
 interrupt void ISR_CANRXINTA(void)
 {
-
     struct ECAN_REGS ECanaShadow;
     if(ECanaRegs.CANGIF0.bit.GMIF0 == 1)
     {
@@ -1035,6 +1045,7 @@ interrupt void ISR_CANRXINTA(void)
                 SysRegs.Bat80VCurrentData.byte.CurrentH   = (ECanaMboxes.MBOX0.MDL.byte.BYTE0<<8)|(ECanaMboxes.MBOX0.MDL.byte.BYTE1);
                 SysRegs.Bat80VCurrentData.byte.CurrentL   = (ECanaMboxes.MBOX0.MDL.byte.BYTE2<<8)|(ECanaMboxes.MBOX0.MDL.byte.BYTE3);
             }
+            ECanaRegs.CANRMP.bit.RMP0 = 1;  //interrupt pending clear by writing 1
         }
         if(ECanaRegs.CANRMP.bit.RMP1==1)
         {
@@ -1044,9 +1055,9 @@ interrupt void ISR_CANRXINTA(void)
                if(CANARegs.MailBox1RxCount>200){CANARegs.MailBox1RxCount=0;}
                SysRegs.Bat12VCurrentData.byte.CurrentH   = (ECanaMboxes.MBOX1.MDL.byte.BYTE0<<8)|(ECanaMboxes.MBOX1.MDL.byte.BYTE1);
                SysRegs.Bat12VCurrentData.byte.CurrentL   = (ECanaMboxes.MBOX1.MDL.byte.BYTE2<<8)|(ECanaMboxes.MBOX1.MDL.byte.BYTE3);
-      //         if(CANRXRegs.MailBox0RxCount>3000)
-
+      //       if(CANRXRegs.MailBox0RxCount>3000)
             }
+            ECanaRegs.CANRMP.bit.RMP1 = 1;
         }
         if(ECanaRegs.CANRMP.bit.RMP2==1)
         {
@@ -1054,14 +1065,13 @@ interrupt void ISR_CANRXINTA(void)
             {
                 CANARegs.MailBox2RxCount++;
                 if(CANARegs.MailBox2RxCount>200){CANARegs.MailBox2RxCount=0;}
-                //CANRXRegs.VCUCMDCount=0;
                  CANARegs.PMSCMDRegs.all      =  (ECanaMboxes.MBOX2.MDL.byte.BYTE1<<8)|(ECanaMboxes.MBOX2.MDL.byte.BYTE0);
                 //CANRXRegs.WORD700_1          =  (ECanaMboxes.MBOX2.MDL.byte.BYTE2<<8)|(ECanaMboxes.MBOX2.MDL.byte.BYTE3);
                 //CANRXRegs.WORD700_2          =  (ECanaMboxes.MBOX2.MDH.byte.BYTE5<<8)|(ECanaMboxes.MBOX2.MDH.byte.BYTE4);
                 //CANRXRegs.WORD700_3          =  (ECanaMboxes.MBOX2.MDH.byte.BYTE7<<8)|(ECanaMboxes.MBOX2.MDH.byte.BYTE6);
                 SysRegs.SysCanRxCount=0;
             }
-
+            ECanaRegs.CANRMP.bit.RMP2 = 1;
         }
         if(ECanaRegs.CANRMP.bit.RMP3==1)
         {
@@ -1069,24 +1079,19 @@ interrupt void ISR_CANRXINTA(void)
             {
                 CANARegs.MailBox3RxCount++;
                 if(CANARegs.MailBox3RxCount>3000){CANARegs.MailBox3RxCount=0;}
-                //CANRXRegs.VCUCMDCount=0;
-                //CANRXRegs.PCCMDRegs.all      =  (ECanaMboxes.MBOX3.MDL.byte.BYTE1<<8)|(ECanaMboxes.MBOX3.MDL.byte.BYTE0);
-                //CANRXRegs.WORD700_1          =  (ECanaMboxes.MBOX3.MDL.byte.BYTE2<<8)|(ECanaMboxes.MBOX3.MDL.byte.BYTE3);
+                  CANARegs.NVRSetRegs.all      =  (ECanaMboxes.MBOX3.MDL.byte.BYTE1<<8)|(ECanaMboxes.MBOX3.MDL.byte.BYTE0);
+                  CANARegs.NVRSocInit          =  (ECanaMboxes.MBOX3.MDL.byte.BYTE3<<8)|(ECanaMboxes.MBOX3.MDL.byte.BYTE2);
                 //CANRXRegs.WORD700_2          =  (ECanaMboxes.MBOX3.MDH.byte.BYTE5<<8)|(ECanaMboxes.MBOX3.MDH.byte.BYTE4);
                 //CANRXRegs.WORD700_3          =  (ECanaMboxes.MBOX3.MDH.byte.BYTE7<<8)|(ECanaMboxes.MBOX3.MDH.byte.BYTE6);
             }
+            ECanaRegs.CANRMP.bit.RMP3 = 1;
         }
     }
-    ECanaShadow.CANRMP.all = 0;
-    ECanaShadow.CANRMP.bit.RMP0 = 1;  //interrupt pending clear by writing 1
-    ECanaShadow.CANRMP.bit.RMP1 = 1;
-    ECanaShadow.CANRMP.bit.RMP2 = 1;
-    ECanaShadow.CANRMP.bit.RMP3 = 1;
-    ECanaRegs.CANRMP.all = ECanaShadow.CANRMP.all ;
+   // ECanaShadow.CANRMP.all = 0;
+   // ECanaRegs.CANRMP.all = ECanaShadow.CANRMP.all ;
+    ECanaRegs.CANGIF0.all = ECanaRegs.CANGIF0.all;
+    ECanaRegs.CANGIF1.all = ECanaRegs.CANGIF1.all;
     PieCtrlRegs.PIEACK.all = PIEACK_GROUP9;
-
-   // IER |= 0x0100;                  // Enable INT9
-   // EINT;
 
 }//EOF
 /*

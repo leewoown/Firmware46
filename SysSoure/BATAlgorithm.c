@@ -64,8 +64,157 @@ void Calkokam60AhSocHandle(void)
 
 #endif
 
+#if FarasisP40Ah
+#define C_FarasisP40AhNorm      0.0312//1/32Ah
+extern void CalFarasis40AhRegsInit(SocReg *P);
+extern void CalFarasis40AhSocInit(SocReg *P);
+extern void CalFarasis40AhSocHandle(SocReg *P);
+void CalFarasis40AhRegsInit(SocReg *P)
+{
+    P->SysSOCdtF=0.0;
+    P->SysSoCCTF=0.0;
+    P->SysAhNewF=0.0;
+    P->SysAhOldF=0.0;
+    P->SysAhF=0.0;
+    P->SysSOCBufF1=0.0;
+    P->SysSOCBufF2=0.0;
+    P->SysSOCF=5.0;
+    P->AVGXF=0.0;
+    P->SOCX4InF=0.0;
+    P->SOCX3InF=0.0;
+    P->SOCX2InF=0.0;
+    P->SOCX1InF=0.0;
+    P->SOCX4OutF=0.0;
+    P->SOCX3OutF=0.0;
+    P->SOCX2OutF=0.0;
+    P->SOCX1OutF=0.0;
+    P->SOCbufF=0.0;
+    P->SysSocInitF=0.0;
+    P->NVRSocInitF=0.0;
+    P->CellAgvVoltageF=0.0;
+    P->SoCStateRegs.all=0;
+    P->CTCount=0;
+    P->SysTime=0;
+    P->SocInitMode=0;
+    P->SysSoCCTAbsF=0;
+    P->state=SOC_STATE_IDLE;
+}
+void CalFarasis40AhSocInit(SocReg *P)
+{
+    P->AVGXF   =   P->CellAgvVoltageF;
+    P->SocInitMode=0;
+    if      (P->AVGXF < 3.049F)  { P->SOCbufF  = 0.0F; }
+    else if (P->AVGXF < 3.183F)  { P->SOCbufF  = 0.0F  + (P->AVGXF  - 3.049F)  * 37.313F;}   /* 00~05% 보간 */
+    else if (P->AVGXF < 3.221F)  { P->SOCbufF  = 5.0F  + (P->AVGXF  - 3.183F)  * 131.5789F;}  /* 05~10% 보간 */
+    else if (P->AVGXF < 3.246F)  { P->SOCbufF  = 10.0F + (P->AVGXF  - 3.221F)  * 200.0F;}    /* 10~15% 보간 */
+    else if (P->AVGXF < 3.262F)  { P->SOCbufF  = 15.0F + (P->AVGXF  - 3.246F)  * 312.5F;}    /* 15~20% 보간 */
+    else if (P->AVGXF < 3.279F)  { P->SOCbufF  = 20.0F + (P->AVGXF  - 3.262F)  * 294.117F;}  /* 20~25% 보간 */
+    else if (P->AVGXF < 3.293F)  { P->SOCbufF  = 25.0F + (P->AVGXF  - 3.279F)  * 357.142F;}  /* 25~30% 보간 */
+    else if (P->AVGXF < 3.299F)  { P->SOCbufF  = 30.0F + (P->AVGXF  - 3.293F) * 1666.6667F;} /* 30~40% 보간 */
+    else
+    {
+        P->SocInitMode=1;   /* 평탄구간(40~100%) */
+    }
+    if(P->SocInitMode==0)
+    {
+        P->SysSocInitF = P->SOCbufF;
+    }
+    else
+    {
+        P->SysSocInitF = P->NVRSocInitF;
+    }
+}
+void CalFarasis40AhSocHandle(SocReg *P)
+{
+    P->SysTime++;
+    if(P->SysTime>=C_SocSamPleCount)
+    {
+        if(P->SysSoCCTAbsF>=C_SocInitCTVaule)
+        {
+            P->SoCStateRegs.bit.CalMeth=1;
+            P->CTCount=0;
+        }
+        else
+        {
+            P->CTCount++;
+            if(P->CTCount>6000)
+            {
+                P->CTCount=6001;
+                P->SoCStateRegs.bit.CalMeth=0;
+            }
+        }
+        switch (P->state)
+        {
+
+            case SOC_STATE_RUNNING:
+                 if(P->SoCStateRegs.bit.CalMeth==0)
+                 {
+                     P->AVGXF   =   P->CellAgvVoltageF;
+                     P->SocInitMode=0;
+                     if      (P->AVGXF < 3.049F)  { P->SOCbufF  = 0.0F; }
+                     else if (P->AVGXF < 3.183F)  { P->SOCbufF  = 0.0F  + (P->AVGXF  - 3.049F)  * 37.313F;}   /* 00~05% 보간 */
+                     else if (P->AVGXF < 3.221F)  { P->SOCbufF  = 5.0F  + (P->AVGXF  - 3.183F)  * 131.5789F;} /* 05~10% 보간 */
+                     else if (P->AVGXF < 3.246F)  { P->SOCbufF  = 10.0F + (P->AVGXF  - 3.221F)  * 200.0F;}    /* 10~15% 보간 */
+                     else if (P->AVGXF < 3.262F)  { P->SOCbufF  = 15.0F + (P->AVGXF  - 3.246F)  * 312.5F;}    /* 15~20% 보간 */
+                     else if (P->AVGXF < 3.279F)  { P->SOCbufF  = 20.0F + (P->AVGXF  - 3.262F)  * 294.117F;}  /* 20~25% 보간 */
+                     else if (P->AVGXF < 3.293F)  { P->SOCbufF  = 25.0F + (P->AVGXF  - 3.279F)  * 357.142F;}  /* 25~30% 보간 */
+                     else if (P->AVGXF < 3.299F)  { P->SOCbufF  = 30.0F + (P->AVGXF  - 3.293F) * 1666.6667F;} /* 30~40% 보간 */
+                     else
+                     {
+                         P->SocInitMode=1;   /* 평탄구간(40~100%) */
+                     }
+                     if(P->SocInitMode==0)
+                     {
+                         P->SysSocInitF = P->SOCbufF;
+                     }
+                     else
+                     {
+                         P->SysSocInitF = P->NVRSocInitF;
+                     }
+                 }
+                 else if(P->SoCStateRegs.bit.CalMeth==1)
+                 {
+                     /*
+                      *
+                      */
+                     P->SysSOCdtF = C_CTSampleTime*C_SocCumulativeTime; // CumulativeTime(1/3600) -> 누적시간
+
+                     P->SysAhNewF = P->SysSoCCTF * P->SysSOCdtF;
+                     P->SysAhOldF = P->SysAhF;
+                     P->SysAhF    = P->SysAhOldF + P->SysAhNewF;
+
+                     if(P->SysAhF < -32.0){P->SysAhF =-32.0;}
+                     if(P->SysAhF> 32.0){ P->SysAhF= 32.0;}
+                     /*
+                     * SOC 변환
+                     */
+                     P->SysSOCBufF1 = P->SysAhF *C_FarasisP40AhNorm;//0.0125 ;// 1/80 --> 0.0125--> 일반화
+                     P->SysSOCBufF2 = P->SysSOCBufF1*100.0; //--> 단위 변환 %
+                     P->SysSOCF     = P->SysSocInitF+P->SysSOCBufF2;
+                 }
+                 P->state = SOC_STATE_Save;
+
+            break;
+            case SOC_STATE_Save:
+
+                P->state = SOC_STATE_RUNNING;
+
+            break;
+            case SOC_STATE_CLEAR:
+
+            break;
+        }
+        P->SysTime=0;
+    }
+}
 
 
+
+
+
+
+
+#endif
 #if FarasisP52Ah
 void CalFarasis52AhRegsInit(SocReg *P)
 {

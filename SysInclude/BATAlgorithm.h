@@ -30,8 +30,9 @@ Note: In this software, the default inverter is supposed to be DMC1500 board.
 
 #define Kokam100Ah            0
 #define Kokam60Ah             0
-#define FarasisP52Ah          1
-#define Frey60Ah              1
+#define FarasisP52Ah          0
+#define FarasisP40Ah          1
+#define Frey60Ah              0
 
 #define C_SocInitCTVaule      1
 #define C_SocCumulativeTime   0.00027778 //1/3600
@@ -88,6 +89,7 @@ typedef struct
    */
   unsigned int CTCount;
   unsigned int SysTime;
+  unsigned int SocInitMode;
   SoCState state;
   float32 SysSOCdtF;
   float32 SysSoCCTF;
@@ -98,7 +100,7 @@ typedef struct
   float32 SysSOCBufF1;
   float32 SysSOCBufF2;
   float32 SysSOCF;
-
+  float32 NVRSocInitF;
 
   /*
    *
